@@ -37,7 +37,34 @@ Anything that can't be mapped or expressed exactly is skipped, never approximate
 
 `local_filters` in the config adds extra exclusions to named Sigma rules without editing them. Today it holds one exclusion: the LAN's own global IPv6 (`2001:db8:4a00:1f80::/57`) for the three "logon from public IP" rules. DC logons from LAN hosts arrive from those addresses, and fired 101011 six times in four minutes before the filter.
 
-## Re-running
+A local filter can only exclude on one field. When an exception needs several fields at once, use `local_exceptions` (ADR 0009, `local_exceptions.py`): it emits a child rule (`<if_sid>` on every rule converted from that Sigma rule) that matches only when **all** its fields match, at level 0-4 and without ATT&CK IDs, in its own ID range from `first_exception_rule_id` (101900). The event is still indexed, but attack-stories (needs ATT&CK IDs and level >= 5) and wazuh-triage (level >= 7) no longer see it. Today it holds one exception:
+
+| ID | Exception to | Matches |
+|---|---|---|
+| 101900 | 101000 Potential Access Token Abuse | File History on desktop-01: svchost.exe as SYSTEM, NewCredentials logon with labadmin's account (either domain suffix), reaching the pibox share. Fired story c750afdc6a on 2026-11-30 07:15. |
+
+Eventchannel stores paths with doubled backslashes (`C:\\Windows\\...` in the alert JSON), so path regexes use `\\{1,2}`.
+
+## Repo, tests and deploy
+
+This folder is a git repo (ADR 0010, WL 0013). Change `sigma2wazuh.yml` or the code, rebuild, commit, then deploy:
+
+```
+bash tests/run.sh          # unit tests; plus a rebuild check when pySigma and sigma-repo/ (at sigma_commit) exist
+bash deploy/build.sh       # refuses a dirty tree or failing tests -> build/sigma2wazuh-<rev>.tgz + .sha256
+```
+
+Get the tarball to CT 100 the usual way (agent-box-platform ADR 0007: Nextcloud sync, read it on pve from VM 108, check the SHA-256, `pct push 100`), then on the siem as root:
+
+```
+bash install.sh /root/sigma2wazuh-<rev>.tgz            # dry run: tests in staging + live-vs-new rule diff
+bash install.sh /root/sigma2wazuh-<rev>.tgz --apply    # backup, install, analysisd -t (auto-restore on failure), restart
+python3 /root/sigma2wazuh-staging/test-inject.py       # then check the six alerts its docstring lists
+```
+
+`--apply` refuses if an existing rule would change or disappear (pass `--allow-changes` when that's intended). Backups: `/root/sigma2wazuh-backups/`.
+
+## Re-running the converter
 
 ```
 git clone --depth 1 https://github.com/SigmaHQ/sigma.git sigma-repo
@@ -45,12 +72,7 @@ pip install pysigma pyyaml
 python3 sigma2wazuh.py --config sigma2wazuh.yml --out sigma_rules.xml --report report.md --tests tests.jsonl
 ```
 
-Then on the siem:
-
-1. Copy the output to `/var/ossec/etc/rules/sigma_rules.xml` (wazuh:wazuh 660).
-2. Run `timeout 60 /var/ossec/bin/wazuh-analysisd -t`. It should finish in about a second; if it hangs, check the group names.
-3. Restart wazuh-manager.
-4. Run `test-inject.py` and confirm the four test alerts.
+Then deploy as above; `install.sh` runs `wazuh-analysisd -t` with a 60 s timeout (it should finish in about a second; a hang means a group-name problem, see the gotchas) and puts the old file back if it fails.
 
 ---
 

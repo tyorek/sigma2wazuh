@@ -1,2 +1,4 @@
+build/
+sigma-repo/
 __pycache__/
-*.pyc
+tests.jsonl

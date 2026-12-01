@@ -42,3 +42,21 @@ local_filters:
     - {field: win.eventdata.ipAddress, regex: '2001:db8:4a00:1f[89a-f][0-9a-f]:.*'}
   f88e112a-21aa-44bd-9b01-6ee2a2bbbed1:       # Failed Logon From Public IP
     - {field: win.eventdata.ipAddress, regex: '2001:db8:4a00:1f[89a-f][0-9a-f]:.*'}
+# Site-specific exceptions: a child rule (<if_sid> on every rule converted from the Sigma rule) that matches only when
+# ALL listed fields match, at level 0-4 with no ATT&CK IDs, so the alert drops out of attack-stories and triage but
+# stays indexed. Use this instead of local_filters when one field alone would exclude too much. Regexes are whole-value
+# PCRE2 bodies (anchored, case-insensitive). Eventchannel paths arrive with doubled backslashes, hence \\{1,2}.
+first_exception_rule_id: 101900
+local_exceptions:
+  02f7c9c1-1ae8-4c6a-8add-04693807f92f:       # Potential Access Token Abuse (101000)
+    # File History (fhsvc in svchost, as SYSTEM) does a NewCredentials (type 9) logon with labadmin's account to
+    # reach \\pibox.example.com\Share\filehistory, right before it snapshots C: and R:. Fired c750afdc6a (critical)
+    # on 2026-11-30 07:15 together with the two Volume Shadow Copy mounts. Both domain suffixes so the AD rename
+    # (home.arpa -> ad.example.com) doesn't bring it back.
+    - description: File History on desktop-01 using labadmin's credentials for the pibox share (expected)
+      level: 3
+      fields:
+        win.system.computer: 'desktop-01(?:\..+)?'
+        win.eventdata.subjectUserSid: 'S-1-5-18'
+        win.eventdata.processName: 'C:\\{1,2}Windows\\{1,2}System32\\{1,2}svchost\.exe'
+        win.eventdata.targetOutboundUserName: 'labadmin@(?:home\.arpa|ad\.example\.com)'
