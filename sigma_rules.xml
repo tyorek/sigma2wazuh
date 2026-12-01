@@ -1,7 +1,8 @@
 <!--
-  Sigma rules converted by sigma2wazuh.py (pySigma 2.1.1) on 2026-11-24 from SigmaHQ commit 7228ccc.
-  183 Sigma rules -> 249 Wazuh rules, IDs 101000-101248. Do not edit by hand: change
-  sigma2wazuh.yml and re-run. Install as /var/ossec/etc/rules/sigma_rules.xml (wazuh:wazuh 660).
+  Sigma rules converted by sigma2wazuh.py (pySigma 1.5.1) on 2026-12-01 from SigmaHQ commit 7228ccc.
+  183 Sigma rules -> 249 Wazuh rules, IDs 101000-101248.
+  1 local exception(s), IDs 101900-101900 (local_exceptions in the config).
+  Do not edit by hand: change sigma2wazuh.yml and re-run. Install as /var/ossec/etc/rules/sigma_rules.xml (wazuh:wazuh 660).
 -->
 <group name="sigma,">
 
@@ -2867,6 +2868,17 @@
     <description>Sigma: Potential Base64 Encoded User-Agent</description>
     <mitre><id>T1071.001</id></mitre>
     <group>sigma,sigma_web,</group>
+  </rule>
+
+  <!-- local exception to 02f7c9c1-1ae8-4c6a-8add-04693807f92f (rules 101000) -->
+  <rule id="101900" level="3">
+    <if_sid>101000</if_sid>
+    <field name="win.system.computer" type="pcre2">(?i)^(?:desktop-01(?:\..+)?)$</field>
+    <field name="win.eventdata.subjectUserSid" type="pcre2">(?i)^(?:S-1-5-18)$</field>
+    <field name="win.eventdata.processName" type="pcre2">(?i)^(?:C:\\{1,2}Windows\\{1,2}System32\\{1,2}svchost\.exe)$</field>
+    <field name="win.eventdata.targetOutboundUserName" type="pcre2">(?i)^(?:labadmin@(?:home\.arpa|ad\.example\.com))$</field>
+    <description>Sigma exception: File History on desktop-01 using labadmin's credentials for the pibox share (expected)</description>
+    <group>sigma,sigma_exception,</group>
   </rule>
 
 </group>

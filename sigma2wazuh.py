@@ -21,6 +21,7 @@ from sigma.rule import SigmaRule
 from sigma.conditions import ConditionAND, ConditionOR, ConditionNOT, ConditionFieldEqualsValueExpression, ConditionValueExpression
 from sigma.types import SigmaString, SigmaNumber, SigmaRegularExpression, SigmaNull, SpecialChars, SigmaCIDRExpression, SigmaExpansion
 import ipaddress
+import local_exceptions
 
 MAX_CONJUNCTS = 6
 STATIC_FIELDS = {"srcip", "dstip", "srcport", "dstport", "protocol", "action", "id", "url", "data", "extra_data",
@@ -348,13 +349,22 @@ def main():
                 skipped.append((path, str(e)))
             except Exception as e:
                 skipped.append((path, f"{type(e).__name__}: {e}"))
+    # Site-specific exceptions: child rules after the converted ones, in their own fixed ID range.
+    rule_ids = {}
+    for t in tests:
+        rule_ids.setdefault(t["sigma_id"], []).append(t["rule_id"])
+    first_exc = cfg.get("first_exception_rule_id", 101900)
+    if cfg.get("local_exceptions") and first_exc <= rid - 1:
+        sys.exit(f"first_exception_rule_id {first_exc} overlaps the converted rules (last {rid - 1})")
+    exc_xml, exc_end = local_exceptions.build(cfg.get("local_exceptions"), rule_ids, first_exc)
     stamp = datetime.date.today().isoformat()
     head = (f"<!--\n  Sigma rules converted by sigma2wazuh.py (pySigma {__import__('importlib.metadata').metadata.version('pysigma')}) "
             f"on {stamp} from SigmaHQ commit {cfg.get('sigma_commit','?')}.\n"
-            f"  {len(done)} Sigma rules -> {len(rules_xml)} Wazuh rules, IDs {cfg['first_rule_id']}-{rid-1}. Do not edit by hand: change\n"
-            "  sigma2wazuh.yml and re-run. Install as /var/ossec/etc/rules/sigma_rules.xml (wazuh:wazuh 660).\n-->\n")
+            f"  {len(done)} Sigma rules -> {len(rules_xml)} Wazuh rules, IDs {cfg['first_rule_id']}-{rid-1}.\n"
+            + (f"  {len(exc_xml)} local exception(s), IDs {first_exc}-{exc_end-1} (local_exceptions in the config).\n" if exc_xml else "")
+            + "  Do not edit by hand: change sigma2wazuh.yml and re-run. Install as /var/ossec/etc/rules/sigma_rules.xml (wazuh:wazuh 660).\n-->\n")
     with open(a.out, "w") as f:
-        f.write(head + '<group name="sigma,">\n\n' + "\n\n".join(rules_xml) + "\n\n</group>\n")
+        f.write(head + '<group name="sigma,">\n\n' + "\n\n".join(rules_xml + exc_xml) + "\n\n</group>\n")
     with open(a.report, "w") as f:
         f.write(f"# sigma2wazuh report ({stamp})\n\nConverted {len(done)} Sigma rules into {len(rules_xml)} Wazuh rules; skipped {len(skipped)}.\n\n")
         f.write("## Converted\n\n| Wazuh IDs | Level | ATT&CK | Sigma rule |\n|---|---|---|---|\n")
@@ -368,7 +378,7 @@ def main():
         with open(a.tests, "w") as f:
             for t in tests:
                 f.write(json.dumps(t) + "\n")
-    print(f"converted {len(done)} sigma rules -> {len(rules_xml)} wazuh rules; skipped {len(skipped)}")
+    print(f"converted {len(done)} sigma rules -> {len(rules_xml)} wazuh rules; {len(exc_xml)} local exception(s); skipped {len(skipped)}")
 
 
 if __name__ == "__main__":
