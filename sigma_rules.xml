@@ -1,7 +1,7 @@
 <!--
-  Sigma rules converted by sigma2wazuh.py (pySigma 1.5.1) on 2026-12-01 from SigmaHQ commit 7228ccc.
+  Sigma rules converted by sigma2wazuh.py (pySigma 1.5.1) on 2026-12-07 from SigmaHQ commit 7228ccc.
   183 Sigma rules -> 249 Wazuh rules, IDs 101000-101248.
-  1 local exception(s), IDs 101900-101900 (local_exceptions in the config).
+  2 local exception(s), IDs 101900-101901 (local_exceptions in the config).
   Do not edit by hand: change sigma2wazuh.yml and re-run. Install as /var/ossec/etc/rules/sigma_rules.xml (wazuh:wazuh 660).
 -->
 <group name="sigma,">
@@ -2876,8 +2876,18 @@
     <field name="win.system.computer" type="pcre2">(?i)^(?:desktop-01(?:\..+)?)$</field>
     <field name="win.eventdata.subjectUserSid" type="pcre2">(?i)^(?:S-1-5-18)$</field>
     <field name="win.eventdata.processName" type="pcre2">(?i)^(?:C:\\{1,2}Windows\\{1,2}System32\\{1,2}svchost\.exe)$</field>
-    <field name="win.eventdata.targetOutboundUserName" type="pcre2">(?i)^(?:labadmin@(?:home\.arpa|ad\.example\.com))$</field>
+    <field name="win.eventdata.targetOutboundUserName" type="pcre2">(?i)^(?:labadmin(?:@(?:home\.arpa|ad\.example\.com|example\.com))?)$</field>
     <description>Sigma exception: File History on desktop-01 using labadmin's credentials for the pibox share (expected)</description>
+    <group>sigma,sigma_exception,</group>
+  </rule>
+
+  <!-- local exception to 953d460b-f810-420a-97a2-cfca4c98e602 (rules 101236) -->
+  <rule id="101901" level="3">
+    <if_sid>101236</if_sid>
+    <field name="npm.host" type="pcre2">(?i)^(?:nextcloud\.example\.com)$</field>
+    <url type="pcre2">(?i)^(?:/remote\.php/dav/files/[^/]+/.*)$</url>
+    <id type="pcre2">(?i)^(?:20[0-7])$</id>
+    <description>Sigma exception: Nextcloud desktop sync of .git folders through NPM (authenticated WebDAV, expected)</description>
     <group>sigma,sigma_exception,</group>
   </rule>
 

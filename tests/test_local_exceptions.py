@@ -23,17 +23,20 @@ def rules(exceptions, ids=None, first=101900):
 
 
 def matches(rule, event):
-    """Wazuh semantics: every <field> must exist and match (pcre2 here is plain enough for Python re)."""
-    for f in rule.findall("field"):
-        v = event.get(f.get("name"))
-        if v is None or not re.search(f.text, v):
+    """Wazuh semantics: every <field> and static option (<url>, <id>) must exist and match (pcre2 here is plain
+    enough for Python re)."""
+    tests = [(f.get("name"), f.text) for f in rule.findall("field")] + [(t, rule.find(t).text) for t in le.STATIC
+                                                                         if rule.find(t) is not None]
+    for name, rx in tests:
+        v = event.get(name)
+        if v is None or not re.search(rx, v):
             return False
     return True
 
 
 class FileHistoryException(unittest.TestCase):
     def setUp(self):
-        self.r = rules(CFG["local_exceptions"])
+        self.r = rules({TOKEN_ABUSE: CFG["local_exceptions"][TOKEN_ABUSE]})
 
     def test_one_quiet_child_of_101000(self):
         self.assertEqual(len(self.r), 1)
@@ -53,6 +56,16 @@ class FileHistoryException(unittest.TestCase):
                           "win.eventdata.targetOutboundUserName": "labadmin@AD.example.com"})
         self.assertTrue(matches(self.r[0], e))
 
+    def test_matches_the_homelab_com_upn_and_bare_name(self):
+        # Story d1a0956370 (2026-12-06 19:00): the account now signs in with the example.com UPN suffix.
+        for v in ("labadmin@example.com", "labadmin"):
+            self.assertTrue(matches(self.r[0], dict(REAL, **{"win.eventdata.targetOutboundUserName": v})), v)
+
+    def test_other_suffixes_and_users_still_alert(self):
+        for v in ("labadmin@evil.com", "labadmin@example.com.evil.net", "administrator@example.com",
+                  "HOMELAB\\labadmin"):
+            self.assertFalse(matches(self.r[0], dict(REAL, **{"win.eventdata.targetOutboundUserName": v})), v)
+
     def test_any_one_field_different_still_alerts(self):
         for f, v in {"win.system.computer": "DESKTOP-K49Q9G5.home.arpa",
                      "win.eventdata.subjectUserSid": "S-1-5-21-1111111111-2222222222-3333333333-1104",
@@ -71,6 +84,37 @@ class FileHistoryException(unittest.TestCase):
     def test_missing_field_still_alerts(self):
         e = dict(REAL); del e["win.eventdata.targetOutboundUserName"]
         self.assertFalse(matches(self.r[0], e))
+
+
+SRC_ENUM = "953d460b-f810-420a-97a2-cfca4c98e602"
+# The real 2026-12-07 10:23 NPM line as npm-access-fields decodes it.
+DAV = {"id": "200", "npm.host": "nextcloud.example.com",
+       "url": "/remote.php/dav/files/admin/Documents/claude%20workspace/Scripts%20-%20Agent%20Box/.git/objects/ab/cdef"}
+
+
+class NextcloudGitSyncException(unittest.TestCase):
+    def setUp(self):
+        self.r = rules({SRC_ENUM: CFG["local_exceptions"][SRC_ENUM]}, {SRC_ENUM: [101236]}, 101901)[0]
+
+    def test_quiet_child_of_101236_with_static_options(self):
+        self.assertEqual(self.r.find("if_sid").text, "101236")
+        self.assertLessEqual(int(self.r.get("level")), 4)
+        self.assertIsNone(self.r.find("mitre"))
+        self.assertIsNotNone(self.r.find("url"))
+        self.assertEqual(self.r.find("url").get("type"), "pcre2")
+
+    def test_matches_authenticated_dav_sync(self):
+        self.assertTrue(matches(self.r, DAV))
+        self.assertTrue(matches(self.r, dict(DAV, id="207")))
+
+    def test_scanner_probes_still_alert(self):
+        for change in ({"url": "/.git/config", "id": "444"},
+                       {"url": "/.git/config", "npm.host": "primenodetls.example.com"},
+                       {"id": "401"}, {"id": "404"},
+                       {"npm.host": "nextcloud.example.com.evil.net"},
+                       {"url": "/index.php/../remote.php/dav/files/admin/.git/config"}):
+            with self.subTest(change=change):
+                self.assertFalse(matches(self.r, dict(DAV, **change)))
 
 
 class Validation(unittest.TestCase):

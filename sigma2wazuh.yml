@@ -52,11 +52,24 @@ local_exceptions:
     # File History (fhsvc in svchost, as SYSTEM) does a NewCredentials (type 9) logon with labadmin's account to
     # reach \\pibox.example.com\Share\filehistory, right before it snapshots C: and R:. Fired c750afdc6a (critical)
     # on 2026-11-30 07:15 together with the two Volume Shadow Copy mounts. Both domain suffixes so the AD rename
-    # (home.arpa -> ad.example.com) doesn't bring it back.
+    # (home.arpa -> ad.example.com) doesn't bring it back. Widened 2026-12-07: it fired again as story
+    # d1a0956370 (high, 2026-12-06 19:00) once the account could use the example.com UPN suffix (ad-domain-rename
+    # 0009), so the bare name and all three suffixes match; host, SYSTEM and svchost still pin it to File History.
     - description: File History on desktop-01 using labadmin's credentials for the pibox share (expected)
       level: 3
       fields:
         win.system.computer: 'desktop-01(?:\..+)?'
         win.eventdata.subjectUserSid: 'S-1-5-18'
         win.eventdata.processName: 'C:\\{1,2}Windows\\{1,2}System32\\{1,2}svchost\.exe'
-        win.eventdata.targetOutboundUserName: 'labadmin@(?:home\.arpa|ad\.example\.com)'
+        win.eventdata.targetOutboundUserName: 'labadmin(?:@(?:home\.arpa|ad\.example\.com|example\.com))?'
+  953d460b-f810-420a-97a2-cfca4c98e602:       # Source Code Enumeration Detection by Keyword (101236)
+    # The Nextcloud desktop client on desktop-01 syncs the claude workspace, git repos included, so every
+    # .git/ object it reads or writes is an authenticated WebDAV request through NPM. 6,468 alerts in 3 days and
+    # story 25431038c1 (2026-12-06). Only 2xx answers to /remote.php/dav/files/ on the Nextcloud host: a scanner's
+    # /.git/config probe (444 at the site root, seen the same day) still alerts.
+    - description: Nextcloud desktop sync of .git folders through NPM (authenticated WebDAV, expected)
+      level: 3
+      fields:
+        npm.host: 'nextcloud\.example\.com'
+        url: '/remote\.php/dav/files/[^/]+/.*'
+        id: '20[0-7]'

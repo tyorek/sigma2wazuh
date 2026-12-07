@@ -6,7 +6,8 @@ child rule (<if_sid> on every rule converted from that Sigma rule) that matches 
 It carries a low level and no ATT&CK IDs, so the parent alert is replaced by a quiet one: still indexed (level 3),
 but out of attack-stories (needs rule.mitre.id and level >= 5) and the triage agent (level >= 7).
 
-Field regexes are whole-value PCRE2 bodies, anchored and case-insensitive like the converter's own. Kept free of
+Static decoded fields that Wazuh tests with their own option rather than <field> (STATIC: url, id) are allowed too,
+for rules on decoders such as npm-access (2026-12-07). Field regexes are whole-value PCRE2 bodies, anchored and case-insensitive like the converter's own. Kept free of
 pySigma so the tests also run on the siem.
 """
 import re
@@ -14,6 +15,7 @@ from xml.sax.saxutils import escape
 
 MAX_LEVEL = 4      # an exception must stay below attack-stories' min_level (5)
 MIN_FIELDS = 2     # a one-field exclusion belongs in local_filters
+STATIC = ("url", "id")   # static fields written as <url type="pcre2">, <id type="pcre2">
 
 
 def anchor(body):
@@ -41,10 +43,14 @@ def build(exceptions, rule_ids, first_id):
             lines = [f'  <rule id="{rid}" level="{level}">',
                      f"    <if_sid>{', '.join(str(p) for p in parents)}</if_sid>"]
             for f, body in fields.items():
-                if "." not in f:
-                    raise ValueError(f"local_exceptions {sigma_id}: field {f!r} must be a dynamic field such as win.eventdata.x")
+                if "." not in f and f not in STATIC:
+                    raise ValueError(f"local_exceptions {sigma_id}: field {f!r} must be a dynamic field such as win.eventdata.x"
+                                     f" or one of {', '.join(STATIC)}")
                 re.compile(anchor(body))
-                lines.append(f'    <field name="{f}" type="pcre2">{escape(anchor(body))}</field>')
+                if f in STATIC:
+                    lines.append(f'    <{f} type="pcre2">{escape(anchor(body))}</{f}>')
+                else:
+                    lines.append(f'    <field name="{f}" type="pcre2">{escape(anchor(body))}</field>')
             lines.append(f"    <description>Sigma exception: {escape(desc)}</description>")
             lines.append("    <group>sigma,sigma_exception,</group>")
             lines.append("  </rule>")
