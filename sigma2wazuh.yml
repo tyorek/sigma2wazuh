@@ -73,3 +73,15 @@ local_exceptions:
         npm.host: 'nextcloud\.example\.com'
         url: '/remote\.php/dav/files/[^/]+/.*'
         id: '20[0-7]'
+  2c03648b-e081-41a5-b9fb-7d854a915091:       # Rclone Activity via Proxy (101247)
+    # pibox's nightly pibox-nextcloud-pull (cron 03:40, hcms deploy/pibox/nextcloud-to-pibox.md) runs rclone copy
+    # from Nextcloud WebDAV through NPM before the OneDrive crypt offsite job: 3,942 alerts 2026-12-05..07, all
+    # 10.20.0.2 -> nextcloud.example.com /remote.php/dav/files/admin/Documents/, 200/207, and story 55d16d2c28.
+    # rclone from any other address, to another host or path, or failing still alerts.
+    - description: pibox nightly rclone pull of Nextcloud Documents through NPM (expected)
+      level: 3
+      fields:
+        srcip: '10.20.0.2'
+        npm.host: 'nextcloud\.example\.com'
+        url: '/remote\.php/dav/files/admin/Documents/.*'
+        id: '20[0-7]'

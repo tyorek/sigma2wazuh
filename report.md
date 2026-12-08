@@ -1,4 +1,4 @@
-# sigma2wazuh report (2026-12-07)
+# sigma2wazuh report (2026-12-08)
 
 Converted 183 Sigma rules into 249 Wazuh rules; skipped 68.
 

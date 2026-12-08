@@ -1,7 +1,7 @@
 <!--
-  Sigma rules converted by sigma2wazuh.py (pySigma 1.5.1) on 2026-12-07 from SigmaHQ commit 7228ccc.
+  Sigma rules converted by sigma2wazuh.py (pySigma 1.5.1) on 2026-12-08 from SigmaHQ commit 7228ccc.
   183 Sigma rules -> 249 Wazuh rules, IDs 101000-101248.
-  2 local exception(s), IDs 101900-101901 (local_exceptions in the config).
+  3 local exception(s), IDs 101900-101902 (local_exceptions in the config).
   Do not edit by hand: change sigma2wazuh.yml and re-run. Install as /var/ossec/etc/rules/sigma_rules.xml (wazuh:wazuh 660).
 -->
 <group name="sigma,">
@@ -2888,6 +2888,17 @@
     <url type="pcre2">(?i)^(?:/remote\.php/dav/files/[^/]+/.*)$</url>
     <id type="pcre2">(?i)^(?:20[0-7])$</id>
     <description>Sigma exception: Nextcloud desktop sync of .git folders through NPM (authenticated WebDAV, expected)</description>
+    <group>sigma,sigma_exception,</group>
+  </rule>
+
+  <!-- local exception to 2c03648b-e081-41a5-b9fb-7d854a915091 (rules 101247) -->
+  <rule id="101902" level="3">
+    <if_sid>101247</if_sid>
+    <srcip>10.20.0.2</srcip>
+    <field name="npm.host" type="pcre2">(?i)^(?:nextcloud\.example\.com)$</field>
+    <url type="pcre2">(?i)^(?:/remote\.php/dav/files/admin/Documents/.*)$</url>
+    <id type="pcre2">(?i)^(?:20[0-7])$</id>
+    <description>Sigma exception: pibox nightly rclone pull of Nextcloud Documents through NPM (expected)</description>
     <group>sigma,sigma_exception,</group>
   </rule>
 

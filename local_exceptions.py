@@ -7,7 +7,8 @@ It carries a low level and no ATT&CK IDs, so the parent alert is replaced by a q
 but out of attack-stories (needs rule.mitre.id and level >= 5) and the triage agent (level >= 7).
 
 Static decoded fields that Wazuh tests with their own option rather than <field> (STATIC: url, id) are allowed too,
-for rules on decoders such as npm-access (2026-12-07). Field regexes are whole-value PCRE2 bodies, anchored and case-insensitive like the converter's own. Kept free of
+for rules on decoders such as npm-access (2026-12-07). srcip (2026-12-07, ADR 0013) is an exact address or CIDR list,
+written as one <srcip> per entry (Wazuh's srcip option takes addresses, not regexes; several <srcip> lines OR). Field regexes are whole-value PCRE2 bodies, anchored and case-insensitive like the converter's own. Kept free of
 pySigma so the tests also run on the siem.
 """
 import re
@@ -15,7 +16,7 @@ from xml.sax.saxutils import escape
 
 MAX_LEVEL = 4      # an exception must stay below attack-stories' min_level (5)
 MIN_FIELDS = 2     # a one-field exclusion belongs in local_filters
-STATIC = ("url", "id")   # static fields written as <url type="pcre2">, <id type="pcre2">
+STATIC = ("url", "id", "srcip")   # <url type="pcre2">, <id type="pcre2">; srcip as plain <srcip> address/CIDR
 
 
 def anchor(body):
@@ -46,6 +47,12 @@ def build(exceptions, rule_ids, first_id):
                 if "." not in f and f not in STATIC:
                     raise ValueError(f"local_exceptions {sigma_id}: field {f!r} must be a dynamic field such as win.eventdata.x"
                                      f" or one of {', '.join(STATIC)}")
+                if f == "srcip":
+                    import ipaddress
+                    for a in (body if isinstance(body, list) else [body]):
+                        ipaddress.ip_network(str(a), strict=False)   # raises on anything that is not an address/CIDR
+                        lines.append(f"    <srcip>{escape(str(a))}</srcip>")
+                    continue
                 re.compile(anchor(body))
                 if f in STATIC:
                     lines.append(f'    <{f} type="pcre2">{escape(anchor(body))}</{f}>')
